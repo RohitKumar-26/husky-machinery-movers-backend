@@ -1,0 +1,66 @@
+name: Deploy Method Platform Version 3 Development
+on:
+  push:
+    branches: development
+    
+jobs:
+  build:
+    runs-on: method-apis-v3-development
+    environment: development 
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v3
+
+      - name: Create .env file
+        run: |
+          cat > .env << 'EOF'
+          MONGODB_URI=${{ vars.MONGODB_URI }}
+          PORT=${{ vars.PORT }}
+          EOF
+
+      - name: Clean up dangling resources (optional)
+        run: |
+          echo "Cleaning up dangling resources..."
+          docker container prune -f
+          docker image prune -f
+          docker system prune -f
+          echo "Dangling resources cleaned up."
+
+      - name: Remove old Docker image (optional)
+        run: |
+          echo "Removing old Docker image..."
+          docker rmi method-apis-v3-development:latest || true
+          echo "Old Docker image removed."
+
+      - name: Build Docker image
+        run: |
+          echo "Building Docker image..."
+          docker build -f Dockerfile.development -t method-apis-v3-development:latest .
+          echo "Docker image built successfully."
+
+  deploy:
+    needs: build
+    runs-on: method-apis-v3-development
+    steps:
+      - name: Stop Old Container
+        run: |
+          echo "Stopping old container if it exists..."
+          docker stop method-apis-v3-development || true
+          echo "Old container Stopped."
+
+      - name: Remove Old Container
+        run: |
+          echo "Removing the old container if it exists..."
+          docker rm method-apis-v3-development || true
+          echo "Old container Removed."
+
+      - name: Start New Container
+        run: |
+          echo "Starting a new container..."
+          docker run --restart=always -d --name method-apis-v3-development -p 3000:3000 method-apis-v3-development:latest
+          if [ "$(docker ps -q -f name=method-apis-v3-development)" ]; then
+            echo "New container deployed successfully."
+          else
+            echo "Failed to start the new container!"
+            exit 1
+          fi 
